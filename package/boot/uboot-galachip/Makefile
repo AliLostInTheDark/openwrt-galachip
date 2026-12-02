@@ -24,7 +24,12 @@ define U-Boot/tplink_xz000_g7
   BUILD_DEVICES:=tplink_xz000-g7
 endef
 
-UBOOT_TARGETS:=tplink_xz000_g7
+define U-Boot/tplink_xz000_g7_8m
+  NAME:=TP-Link XZ000-G7 (8M)
+  BUILD_DEVICES:=tplink_xz000-g7-8m
+endef
+
+UBOOT_TARGETS:=tplink_xz000_g7 tplink_xz000_g7_8m
 
 define Build/Prepare
 	$(call Build/Prepare/Default)

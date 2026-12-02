@@ -63,7 +63,9 @@ index 37d3b6fd..bc721002 100644
  dtb-$(CONFIG_TARGET_SMDKC100) += s5pc1xx-smdkc100.dtb
  dtb-$(CONFIG_TARGET_S5P_GONI) += s5pc1xx-goni.dtb
 +
-+dtb-$(CONFIG_ARCH_GALACHIP) += gc1601-tplink-xz000-g7.dtb
++dtb-$(CONFIG_ARCH_GALACHIP) += \
++	gc1601-tplink-xz000-g7.dtb \
++	gc1601-tplink-xz000-g7-8m.dtb
  dtb-$(CONFIG_ARCH_EXYNOS4) += exynos4210-origen.dtb \
  	exynos4210-smdkv310.dtb \
  	exynos4210-universal_c210.dtb \

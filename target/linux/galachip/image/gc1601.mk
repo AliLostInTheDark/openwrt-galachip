@@ -110,3 +110,11 @@ define Device/tplink_xz000-g7
     -firewall4 -nftables -ppp -ppp-mod-pppoe
 endef
 TARGET_DEVICES += tplink_xz000-g7
+
+define Device/tplink_xz000-g7-8m
+  $(Device/tplink_xz000-g7)
+  DEVICE_VARIANT := v1.20 (8M)
+  DEVICE_DTS := gc1601-tplink-xz000-g7-8m
+  DEVICE_PACKAGES += uboot-envtools
+endef
+TARGET_DEVICES += tplink_xz000-g7-8m

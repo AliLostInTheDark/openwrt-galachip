@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+/dts-v1/;
+#include "gc1601-tplink-xz000-g7.dts"
+
+/ {
+	model = "TP-Link XZ000-G7 (8M)";
+	compatible = "tplink,xz000-g7-8m", "tplink,xz000-g7", "galachip,gc1601";
+};
+
+&{/soc/spi@a0000000/flash@0} {
+	/delete-node/ partitions;
+
+	partitions {
+		compatible = "fixed-partitions";
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		partition@0 {
+			label = "u-boot";
+			reg = <0x000000 0x030000>;
+			read-only;
+		};
+
+		partition@30000 {
+			label = "u-boot-env";
+			reg = <0x030000 0x010000>;
+		};
+
+		partition@40000 {
+			compatible = "nvmem-cells";
+			label = "hwconfig";
+			reg = <0x040000 0x010000>;
+			read-only;
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			bosa_calibration_8m: calibration@1000 {
+				reg = <0x1000 0x1000>;
+			};
+		};
+
+		partition@50000 {
+			compatible = "galachip,gc1601-fw";
+			label = "rootfs1";
+			reg = <0x050000 0x3b0000>;
+		};
+
+		partition@400000 {
+			label = "rootfs2";
+			reg = <0x400000 0x3b0000>;
+		};
+
+		partition@7b0000 {
+			label = "userconfig";
+			reg = <0x7b0000 0x050000>;
+		};
+	};
+};
+
+&packet_engine {
+	/delete-property/ nvmem-cells;
+	/delete-property/ nvmem-cell-names;
+};
+
+&pon {
+	nvmem-cells = <&bosa_calibration_8m>;
+	nvmem-cell-names = "bosa-calibration";
+};

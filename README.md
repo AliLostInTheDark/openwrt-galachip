@@ -16,10 +16,9 @@ and firewalling. OLT provisioning and authentication requirements vary by ISP.
 | | TP-Link XZ000-G7 |
 | --- | --- |
 | SoC | GalaChip GC1601 (GC1601A), Faraday FA626TE, ARMv5TE |
-| Hardware revision | v1.0 (US1, EU1, IN, BR) |
-| Memory | 32 MiB RAM, 4 MiB SPI NOR |
+| Hardware revision | v1.0 (4 MiB: US1, EU1, IN, BR) and v1.20 (8 MiB: BR, TR — experimental A/B target `tplink_xz000-g7-8m`) |
+| Memory | 32 MiB RAM, 4 MiB or 8 MiB SPI NOR |
 | Network | One Gigabit Ethernet port, GPON and EPON optical interface |
-| Not covered | The 8 MiB v1.20 BR/TR variants |
 
 ## Contents
 
