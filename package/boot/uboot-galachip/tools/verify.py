@@ -59,7 +59,7 @@ def inspect_build(build, cross):
     assert syms["tpl"]["_start"] == 0x80000000
     assert syms["tpl"]["__image_copy_end"] <= 0x80001c00
     assert 0x40200000 <= syms["tpl"]["__bss_start"] <= syms["tpl"]["__bss_end"] <= 0x40210000
-    required = ["ENV_IS_NOWHERE", "SYS_ARM_MMU", "SPI_MEM",
+    required = ["SYS_ARM_MMU", "SPI_MEM",
                 "DM_SPI", "DM_SPI_FLASH", "SYS_NS16550_MEM32", "DM_MDIO", "DM_ETH",
                 "DM_ETH_PHY",
                 "CMD_LOADB", "CMD_BOOTZ", "CMD_CRC32", "CMD_SLEEP",
@@ -71,10 +71,18 @@ def inspect_build(build, cross):
                 "ping", "tftpboot", "bdinfo"]
     for name in ("ram", "production"):
         config = (build / name / ".config").read_text()
-        for symbol in required:
+        # The 8 MiB board keeps its environment in SPI flash so that the
+        # A/B bank selection persists; the 4 MiB board keeps it in RAM.
+        if 'CONFIG_DEFAULT_DEVICE_TREE="gc1601-tplink-xz000-g7-8m"\n' in config:
+            env_symbol, env_absent = "ENV_IS_IN_SPI_FLASH", "ENV_IS_NOWHERE"
+        else:
+            env_symbol, env_absent = "ENV_IS_NOWHERE", "ENV_IS_IN_SPI_FLASH"
+        for symbol in required + [env_symbol]:
             assert "CONFIG_" + symbol + "=y\n" in config, (name, symbol)
         for symbol in absent:
-            assert "CONFIG_" + symbol + "=y\n" not in config, (name, symbol)
+            if symbol != env_symbol:
+                assert "CONFIG_" + symbol + "=y\n" not in config, (name, symbol)
+        assert "CONFIG_" + env_absent + "=y\n" not in config, (name, env_absent)
         assert "CONFIG_CUSTOM_SYS_INIT_SP_ADDR=0x40f00000\n" in config, name
         for command in commands:
             assert "_u_boot_list_2_cmd_2_" + command in syms[name], (name, command)

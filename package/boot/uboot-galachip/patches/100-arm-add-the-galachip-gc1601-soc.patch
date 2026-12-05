@@ -58,7 +58,7 @@ diff --git a/arch/arm/dts/Makefile b/arch/arm/dts/Makefile
 index 37d3b6fd..bc721002 100644
 --- a/arch/arm/dts/Makefile
 +++ b/arch/arm/dts/Makefile
-@@ -8,6 +8,8 @@ dtb-$(CONFIG_TARGET_SCM3005) += ax3005-scm3005.dtb
+@@ -8,6 +8,10 @@ dtb-$(CONFIG_TARGET_SCM3005) += ax3005-scm3005.dtb
  
  dtb-$(CONFIG_TARGET_SMDKC100) += s5pc1xx-smdkc100.dtb
  dtb-$(CONFIG_TARGET_S5P_GONI) += s5pc1xx-goni.dtb
