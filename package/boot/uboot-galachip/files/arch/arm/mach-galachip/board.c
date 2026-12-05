@@ -106,9 +106,10 @@ int misc_init_r(void)
 	u32 offset, size;
 	u8 mac[ARP_HLEN];
 
-	/* For the upgrade and backup scripts */
+	/* For the upgrade and backup scripts; a saved fw_offset selects the A/B bank. */
 	if (!gc1601_fw_partition(&offset, &size)) {
-		env_set_hex("fw_offset", offset);
+		if (!env_get("fw_offset"))
+			env_set_hex("fw_offset", offset);
 		env_set_hex("fw_size", size);
 	}
 	if (!spi_flash_probe_bus_cs(0, 0, &dev)) {
@@ -136,8 +137,37 @@ void board_quiesce_devices(void)
 		hang();
 }
 
+/*
+ * Booting the second bank: swap the offsets of the two equal-size bank
+ * partitions so the kernel's "firmware" partition is always the active one.
+ */
+static void gc1601_fixup_bank(void *blob)
+{
+	u32 active = env_get_hex("fw_offset", 0);
+	int fw = fdt_node_offset_by_compatible(blob, -1, "galachip,gc1601-fw");
+	fdt32_t *fw_reg, *reg;
+	int node;
+
+	if (fw < 0)
+		return;
+	fw_reg = fdt_getprop_w(blob, fw, "reg", NULL);
+	if (!fw_reg || fdt32_to_cpu(fw_reg[0]) == active)
+		return;
+
+	fdt_for_each_subnode(node, blob, fdt_parent_offset(blob, fw)) {
+		reg = fdt_getprop_w(blob, node, "reg", NULL);
+		if (reg && fdt32_to_cpu(reg[0]) == active && reg[1] == fw_reg[1]) {
+			reg[0] = fw_reg[0];
+			fw_reg[0] = cpu_to_fdt32(active);
+			return;
+		}
+	}
+}
+
 int ft_board_setup(void *blob, struct bd_info *bd)
 {
+	gc1601_fixup_bank(blob);
+
 	/* Keep the DMA area reserved for kernels whose DTB lacks it. */
 	return fdt_add_mem_rsv(blob, GC1601_ETH_DMA_BASE, GC1601_ETH_DMA_SIZE);
 }

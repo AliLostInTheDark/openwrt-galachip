@@ -34,12 +34,12 @@
 
 		partition@50000 {
 			compatible = "galachip,gc1601-fw";
-			label = "rootfs1";
+			label = "firmware";
 			reg = <0x050000 0x3b0000>;
 		};
 
 		partition@400000 {
-			label = "rootfs2";
+			label = "firmware2";
 			reg = <0x400000 0x3b0000>;
 		};
 

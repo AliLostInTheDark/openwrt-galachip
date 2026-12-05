@@ -102,6 +102,7 @@ static int do_fwload(struct cmd_tbl *cmd, int flag, int argc, char *const argv[]
 		puts("No firmware partition in the device tree\n");
 		return CMD_RET_FAILURE;
 	}
+	fw_offset = env_get_hex("fw_offset", fw_offset);
 	ret = spi_flash_probe_bus_cs(0, 0, &flash);
 	if (!ret)
 		ret = spi_flash_read_dm(flash, fw_offset, sizeof(tag), tag);
