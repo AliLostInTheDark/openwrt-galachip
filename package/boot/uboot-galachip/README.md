@@ -52,7 +52,7 @@ the patched v2026.10 tree.
 
 | Path | Contents |
 | --- | --- |
-| `arch/arm/mach-galachip/` | `ARCH_GALACHIP` and the board choice; entry checks (`save_boot_params`), the no-op `relocate_vectors`, the D-cache (`cache.S`, `mmu.c`), `print_cpuinfo`; board hooks from the device tree (`board.c`); `fwload`/`zdtb`/`ubcheck` (`boot.c`), `ethdiag`; TPL: `tpl.c`, DDR setup (`sdram.c`), SPI loader (`spl_spi.c`) and linker script; SPL: `spl.c`; both: boot order (`boot-device.c`) and reset (`reset.c`). |
+| `arch/arm/mach-galachip/` | `ARCH_GALACHIP` and the board choice; entry checks (`save_boot_params`), the no-op `relocate_vectors`, the D-cache (`cache.S`, `mmu.c`), `print_cpuinfo`; board hooks from the device tree (`board.c`); `fwload`/`zdtb`/`ubcheck` (`boot.c`); TPL: `tpl.c`, DDR setup (`sdram.c`), SPI loader (`spl_spi.c`) and linker script; SPL: `spl.c`; both: boot order (`boot-device.c`) and reset (`reset.c`). |
 | `arch/arm/include/asm/arch-galachip/gc1601.h` | Register bases, load-range bounds and the Ethernet DMA area. |
 | `arch/arm/dts/` | `gc1601.dtsi` and `gc1601-tplink-xz000-g7.dts`, identical to the Linux ones in the OpenWrt tree's `target/linux/galachip/dts/`; U-Boot additions in `gc1601-u-boot.dtsi` and `gc1601-tplink-xz000-g7-u-boot.dtsi`. |
 | `board/tplink/xz000-g7/` | The board's DDR register table (`sdram.c`) and its file names (`xz000-g7.env`). |
@@ -123,7 +123,6 @@ calibration operation.
 | `run upgrade_tftp` | `tftpboot ${bootfile_upg}` (sysupgrade.bin), check tag and size, `sf update` at `${fw_offset}`. |
 | `fwload <addr>` | Load the kernel of the tagged firmware partition; sets `filesize` and `fdt_addr`. |
 | `zdtb <addr>` | Set `fdt_addr` to the DTB appended to a loaded zImage. |
-| `ethdiag [verbose]` | Packet-engine handoff registers. |
 
 `run` stops at the first failing step. `setenv baudrate 230400` doubles the
 console rate (the 33 MHz UART clock also allows an exact, non-standard

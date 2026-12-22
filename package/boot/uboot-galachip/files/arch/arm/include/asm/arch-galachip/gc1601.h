@@ -87,10 +87,4 @@ void gc1601_dcache_disable(void);
  */
 int gc1601_eth_handoff(void);
 
-/**
- * gc1601_eth_diagnostic() - Print the packet engine's state
- * @verbose:	Also print the raw MAC registers and the stop and transmit traces
- */
-void gc1601_eth_diagnostic(bool verbose);
-
 #endif

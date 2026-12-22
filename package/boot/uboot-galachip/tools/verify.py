@@ -67,7 +67,7 @@ def inspect_build(build, cross):
     # Proper caches DDR; only the SPL manages its D-cache by hand.
     absent = ["SYS_DCACHE_OFF", "CMD_SAVEENV", "CMD_MEMTEST", "ENV_IS_IN_SPI_FLASH", "SPI_FLASH_UNLOCK_ALL",
               "SPI_FLASH_SOFT_RESET", "SPI_FLASH_SFDP_SUPPORT", "NET_RANDOM_ETHADDR"]
-    commands = ["boot", "bootm", "bootz", "fwload", "zdtb", "ubcheck", "ethdiag", "tftpput", "loadx", "loady", "crc32", "sleep", "sf",
+    commands = ["boot", "bootm", "bootz", "fwload", "zdtb", "ubcheck", "tftpput", "loadx", "loady", "crc32", "sleep", "sf",
                 "ping", "tftpboot", "bdinfo"]
     for name in ("ram", "production"):
         config = (build / name / ".config").read_text()
