@@ -9,7 +9,7 @@ programmer ([INSTALLATION.md](INSTALLATION.md)).**
 Everything but a board's DDR settings, device tree and file names is SoC
 code; what differs between boards comes from the device tree, as Linux reads
 it. Boards: TP-Link XZ000-G7 (32 MiB DDR, 4 MiB EN25QH32B NOR), tested on
-the hardware. In the OpenWrt port
+the hardware; its v1.20 (8 MiB XM25QH64C NOR) has not booted yet. In the OpenWrt port
 ([openwrt-galachip](https://github.com/AliLostInTheDark/openwrt-galachip)) this
 repository is the package `package/boot/uboot-galachip`; it also builds on its
 own with `tools/build.py`.
@@ -117,17 +117,38 @@ calibration operation.
 | `boot` or `run boot_flash` | Default `bootcmd`: `fwload` the tagged kernel from NOR, then `bootz`. |
 | `run boot_tftp` | `tftpboot ${bootfile}` (the OpenWrt initramfs zImage), `zdtb`, `bootz`. |
 | `run backup_flash` | Read the whole NOR and `tftpput` it as `${bootfile_backup}`. |
-| `run restore_stock` | `tftpboot ${bootfile_stock}` (this unit's raw `firmware` backup, exactly `${fw_size}` bytes), check tag and size, `sf update` at `${fw_offset}`, read back and compare. U-Boot stays; stock firmware boots with `boot_flash`. |
+| `run restore_stock` | `tftpboot ${bootfile_stock}` (this unit's raw `firmware` backup, exactly `${fw_size}` bytes), `check_stock` and size, `sf update` at `${fw_offset}`, read back and compare. U-Boot stays; stock firmware boots with `boot_flash`. |
 | `run upgrade_uboot` | `tftpboot ${bootfile_uboot}` (u-boot-with-spl.bin), `ubcheck`, `sf update` of `0`-`0x20000`, read back and compare. |
 | `ubcheck <addr> <size>` | Check a loaded u-boot-with-spl.bin (size `0x20000`: the TPL's header and word sum as the ROM checks them, then `u-boot-spl.img` and `u-boot.img` as legacy images: header and data CRC32, load address, type, compression) or a `u-boot.img` alone. |
 | `run upgrade_tftp` | `tftpboot ${bootfile_upg}` (sysupgrade.bin), check tag and size, `sf update` at `${fw_offset}`. |
-| `fwload <addr>` | Load the kernel of the tagged firmware partition; sets `filesize` and `fdt_addr`. |
+| `fwload <addr>` | Load the kernel of the tagged firmware partition at `${fw_offset}`; sets `filesize` and `fdt_addr`. |
 | `zdtb <addr>` | Set `fdt_addr` to the DTB appended to a loaded zImage. |
 
 `run` stops at the first failing step. `setenv baudrate 230400` doubles the
 console rate (the 33 MHz UART clock also allows an exact, non-standard
 1031250); 460800 and 921600 are not reachable. The TPL's and the SPL's
 YMODEM recovery stay at 115200.
+
+## XZ000-G7 v1.20
+
+| NOR offset | Content |
+| --- | --- |
+| `0x0` | Boot region, as above |
+| `0x20000` | Firmware bank 1, `0x3c0000` bytes (stock `kernel1`, `rootfs1`) |
+| `0x3e0000` | Firmware bank 2, `0x3c0000` bytes (stock `kernel2`, `rootfs2`) |
+| `0x7a0000` | `misc`: PON identity, stock bank choice, MAC address at `0x7e0000`, protected |
+| `0x7f0000` | `hwconfig`: optical calibration at `0x7f1000`, protected |
+
+The map comes from the [v1.2 research](https://github.com/exsheal/tplink-xz000-g7-v1.2-research)
+of a TR unit. The PHY address, LEDs and reset button in its stock device tree
+are those of the 4 MiB board. The DDR settings are the 4 MiB board's and have not
+been compared: check them against the unit's own loader before
+`run upgrade_uboot`.
+
+U-Boot boots bank 1. `run boot_bank2` boots the other bank once: the flash has no
+free area for a saved environment, and U-Boot ignores the stock bank choice.
+`upgrade_tftp` and `restore_stock` write the bank in `fw_offset`. The unit
+examined ran stock from bank 2, so check which bank is active before writing.
 
 ## Adding a board
 
@@ -140,7 +161,7 @@ A board needs, besides its device in the OpenWrt tree:
    `galachip,protected-ranges` for factory data.
 2. `board/<vendor>/<board>/`: `sdram.c` with the DDR controller settings the
    board's stock loader writes, `<board>.env` including
-   `<env/galachip/gc1601.env>` and naming the board's files, `Kconfig`,
+   `<env/galachip/gc1601.env>` and naming the board's files and `check_stock`, `Kconfig`,
    `Makefile` and `MAINTAINERS`.
 3. A `TARGET_` entry in `arch/arm/mach-galachip/Kconfig`, the two defconfigs
    and a `U-Boot/<vendor>_<board>` entry in the package `Makefile`.

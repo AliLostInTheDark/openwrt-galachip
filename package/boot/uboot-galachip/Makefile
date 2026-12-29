@@ -25,7 +25,7 @@ define U-Boot/tplink_xz000_g7
 endef
 
 define U-Boot/tplink_xz000_g7_8m
-  NAME:=TP-Link XZ000-G7 (8M)
+  NAME:=TP-Link XZ000-G7 v1.20
   BUILD_DEVICES:=tplink_xz000-g7-8m
 endef
 

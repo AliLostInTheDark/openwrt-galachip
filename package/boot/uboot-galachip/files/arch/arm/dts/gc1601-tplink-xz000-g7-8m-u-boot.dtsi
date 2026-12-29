@@ -11,6 +11,6 @@
 
 &{/soc/spi@a0000000/flash@0} {
 	bootph-pre-ram;
-	/* hwconfig (optical calibration): never programmed or erased */
-	galachip,protected-ranges = <0x040000 0x10000>;
+	/* misc (MAC address) and hwconfig (optical calibration): never programmed or erased */
+	galachip,protected-ranges = <0x7a0000 0x60000>;
 };

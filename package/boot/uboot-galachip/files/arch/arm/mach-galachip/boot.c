@@ -69,11 +69,12 @@ U_BOOT_CMD(zdtb, 2, 0, do_zdtb,
 /*
  * Stock kernels boot from their appended vendor EVB DTB, whose command line
  * has the wrong flash layout; the stock loader patched it through ATAGs.
- * Write bootargs_stock into that DTB in place: nothing follows it in RAM.
+ * Write the bank's command line, the environment variable @name, into that
+ * DTB in place: nothing follows it in RAM.
  */
-static int stock_bootargs(void *fdt)
+static int stock_bootargs(void *fdt, const char *name)
 {
-	const char *args = env_get("bootargs_stock");
+	const char *args = env_get(name);
 	int node;
 
 	if (fdt_node_check_compatible(fdt, 0, "faraday,gc1601"))
@@ -83,7 +84,7 @@ static int stock_bootargs(void *fdt)
 	node = fdt_find_or_add_subnode(fdt, 0, "chosen");
 	if (node < 0 || fdt_setprop_string(fdt, node, "bootargs", args))
 		return CMD_RET_FAILURE;
-	puts("Stock firmware: using bootargs_stock\n");
+	printf("Stock firmware: using %s\n", name);
 	return CMD_RET_SUCCESS;
 }
 
@@ -91,7 +92,7 @@ static int do_fwload(struct cmd_tbl *cmd, int flag, int argc, char *const argv[]
 {
 	struct udevice *flash;
 	u8 tag[TAG_SIZE];
-	u32 length, fw_offset, fw_size;
+	u32 length, bank, fw_offset, fw_size;
 	ulong addr;
 	int ret;
 
@@ -102,10 +103,10 @@ static int do_fwload(struct cmd_tbl *cmd, int flag, int argc, char *const argv[]
 		puts("No firmware partition in the device tree\n");
 		return CMD_RET_FAILURE;
 	}
-	fw_offset = env_get_hex("fw_offset", fw_offset);
+	bank = env_get_hex("fw_offset", fw_offset);
 	ret = spi_flash_probe_bus_cs(0, 0, &flash);
 	if (!ret)
-		ret = spi_flash_read_dm(flash, fw_offset, sizeof(tag), tag);
+		ret = spi_flash_read_dm(flash, bank, sizeof(tag), tag);
 	if (ret)
 		return CMD_RET_FAILURE;
 	length = get_unaligned_le32(tag + 0x78);
@@ -118,8 +119,8 @@ static int do_fwload(struct cmd_tbl *cmd, int flag, int argc, char *const argv[]
 		printf("0x%lx cannot hold %u bytes\n", addr, length);
 		return CMD_RET_FAILURE;
 	}
-	ret = spi_flash_read_dm(flash, fw_offset + TAG_SIZE, length, (void *)addr);
-	printf("SF: %u bytes @ %#x Read: ", length, fw_offset + TAG_SIZE);
+	ret = spi_flash_read_dm(flash, bank + TAG_SIZE, length, (void *)addr);
+	printf("SF: %u bytes @ %#x Read: ", length, bank + TAG_SIZE);
 	if (ret)
 		printf("ERROR %d\n", ret);
 	else
@@ -130,7 +131,8 @@ static int do_fwload(struct cmd_tbl *cmd, int flag, int argc, char *const argv[]
 	env_set_hex("filesize", length);
 	if (find_appended_dtb(addr, length))
 		return CMD_RET_FAILURE;
-	return stock_bootargs((void *)env_get_hex("fdt_addr", 0));
+	return stock_bootargs((void *)env_get_hex("fdt_addr", 0),
+			      bank == fw_offset ? "bootargs_stock" : "bootargs_stock2");
 }
 
 U_BOOT_CMD(fwload, 2, 0, do_fwload,

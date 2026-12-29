@@ -3,7 +3,8 @@
 board_config_update
 
 case "$(board_name)" in
-tplink,xz000-g7)
+tplink,xz000-g7|\
+tplink,xz000-g7-8m)
 	ucidef_set_led_netdev "lan" "LAN" "green:lan" "lan1" "link tx rx"
 	;;
 esac
