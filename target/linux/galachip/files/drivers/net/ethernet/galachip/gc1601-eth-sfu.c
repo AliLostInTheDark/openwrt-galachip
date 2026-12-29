@@ -157,11 +157,28 @@ static bool gc1601_sfu_same_action(const struct gc1601_sfu_flow *a,
 	return !amod || (aop == bop && (aop == GC_HM_POP || avid == bvid));
 }
 
-/* Deduplicate only identical actions; ambiguous keys must use the CPU path. */
-int gc1601_pe_sfu_normalize(struct gc1601_sfu_flow *flows, unsigned int n)
+/* The tag of the LAN frames a flow takes upstream, -1 for untagged ones. */
+static int gc1601_sfu_lan_tag(const struct gc1601_sfu_flow *f)
 {
+	if (f->untagged || f->lan == GC1601_SFU_LAN_UNTAGGED)
+		return -1;
+	return f->lan == GC1601_SFU_LAN_SAME ? f->vlan_id : f->lan_vid;
+}
+
+/*
+ * Keep one flow per key. Flows that want one key with different actions all
+ * lose that direction, whose frames then take the CPU path. Upstream, every
+ * flow for the same LAN tag goes with them: a VID-only one could otherwise
+ * send those frames to the wrong GEM port. Returns the number of flows left.
+ */
+int gc1601_pe_sfu_normalize(struct gc1601_sfu_flow *flows, unsigned int n,
+			    bool *conflict)
+{
+	u64 clash[2] = { }, drop[2] = { };
 	unsigned int i, j, up, out = 0;
 
+	if (n > BITS_PER_TYPE(u64))
+		return -EINVAL;
 	for (i = 0; i < n; i++) {
 		if (flows[i].up_only && flows[i].down_only)
 			return -EINVAL;
@@ -172,18 +189,30 @@ int gc1601_pe_sfu_normalize(struct gc1601_sfu_flow *flows, unsigned int n)
 					continue;
 				if (!gc1601_pe_sfu_same_key(&flows[i], &flows[j], up))
 					continue;
-				if (!gc1601_sfu_same_action(&flows[i], &flows[j], up))
-					return -EEXIST;
-				if (up)
-					flows[i].down_only = true;
+				if (gc1601_sfu_same_action(&flows[i], &flows[j], up))
+					drop[up] |= BIT_ULL(i);
 				else
-					flows[i].up_only = true;
+					clash[up] |= BIT_ULL(i) | BIT_ULL(j);
 			}
 		}
 	}
-	for (i = 0; i < n; i++)
+	*conflict = clash[0] || clash[1];
+
+	for (i = 0; i < n; i++) {
+		if (!(clash[1] & BIT_ULL(i)))
+			continue;
+		for (j = 0; j < n; j++)
+			if (gc1601_sfu_lan_tag(&flows[i]) == gc1601_sfu_lan_tag(&flows[j]))
+				drop[1] |= BIT_ULL(j);
+	}
+	for (i = 0; i < n; i++) {
+		if ((clash[0] | drop[0]) & BIT_ULL(i))
+			flows[i].up_only = true;
+		if (drop[1] & BIT_ULL(i))
+			flows[i].down_only = true;
 		if (!flows[i].up_only || !flows[i].down_only)
 			flows[out++] = flows[i];
+	}
 	return out;
 }
 EXPORT_SYMBOL_GPL(gc1601_pe_sfu_normalize);
@@ -391,15 +420,15 @@ int gc1601_pe_sfu_set(const struct gc1601_sfu_flow *flows, unsigned int n)
 	struct gc1601_sfu_flow normalized[GC1601_SFU_FLOWS];
 	struct net_device *netdev = READ_ONCE(gc1601_pe_netdev);
 	struct gc1601_eth *priv;
+	bool conflict, same;
 	unsigned int i;
-	bool same;
 	int ret;
 
 	if (n > ARRAY_SIZE(normalized) || (n && !flows))
 		return -EINVAL;
 	if (n)
 		memcpy(normalized, flows, n * sizeof(*flows));
-	ret = gc1601_pe_sfu_normalize(normalized, n);
+	ret = gc1601_pe_sfu_normalize(normalized, n, &conflict);
 	if (ret < 0)
 		return ret;
 	n = ret;

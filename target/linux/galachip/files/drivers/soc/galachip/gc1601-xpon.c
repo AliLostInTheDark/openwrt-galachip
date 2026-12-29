@@ -32,6 +32,10 @@
 /* Forward the unicast services in the switch instead of pon0 (XPON_ATTR_SFU_OFFLOAD). */
 static bool sfu_offload = true;
 
+static bool sfu_mixed;
+module_param(sfu_mixed, bool, 0644);
+MODULE_PARM_DESC(sfu_mixed, "Offload untagged GPON services next to tagged ones too (default off, unverified)");
+
 static LIST_HEAD(gc1601_offload_devices);
 static DEFINE_MUTEX(gc1601_offload_lock);
 
@@ -189,6 +193,46 @@ static unsigned int gc1601_xpon_sfu_collect(struct gc1601_pon *pon, bool untagge
 }
 
 /*
+ * Untagged services next to tagged ones. A VLAN the LAN side sends untagged
+ * already owns the UNI's untagged frames: then they only go downstream.
+ */
+static unsigned int gc1601_xpon_sfu_add_untagged(struct gc1601_pon *pon,
+						 struct gc1601_sfu_flow *flows,
+						 unsigned int n, unsigned int max)
+{
+	unsigned int i, total = n + gc1601_xpon_sfu_collect(pon, true, flows + n, max - n);
+	bool taken = false;
+
+	for (i = 0; i < n; i++)
+		taken |= !flows[i].down_only && flows[i].lan == GC1601_SFU_LAN_UNTAGGED;
+	for (i = n; taken && i < total; i++)
+		flows[i].down_only = true;
+	return total;
+}
+
+/* Which flows go first when the switch cannot take all: best effort, then by P-bit. */
+static unsigned int gc1601_xpon_sfu_rank(const struct gc1601_sfu_flow *f)
+{
+	if (f->up_only && f->lan == GC1601_SFU_LAN_TRANSLATE && !f->lan_vid)
+		return 8;	/* optional VID-0 alias */
+	return f->pcp_match ? f->pcp : 0;
+}
+
+/* Stable, so that the same services always give the same flows. */
+static void gc1601_xpon_sfu_sort(struct gc1601_sfu_flow *flows, unsigned int n)
+{
+	unsigned int i, j;
+
+	for (i = 1; i < n; i++) {
+		struct gc1601_sfu_flow f = flows[i];
+
+		for (j = i; j && gc1601_xpon_sfu_rank(&flows[j - 1]) > gc1601_xpon_sfu_rank(&f); j--)
+			flows[j] = flows[j - 1];
+		flows[j] = f;
+	}
+}
+
+/*
  * EPON has no OMCI services: the LAN side VLANs come only from
  * sfu_untag_vlan and sfu_vlan_map, which epon-oamd sets from the OLT's CTC
  * Port VLAN. pon0 rewrites them in software, as the switch flows do.
@@ -283,11 +327,11 @@ void gc1601_xpon_sfu_kick(struct gc1601_pon *pon)
 }
 
 /*
- * Hand the unicast services to the switch. An untagged flow would also take
- * the untagged frames meant for the device itself, so untagged services are
- * only offloaded when nothing is tagged. The agent re-applies every service
- * on each change: this runs a second after the last one, and only touches
- * the switch when the set changed.
+ * Hand the unicast services to the switch, which sends frames for the
+ * device's own MAC to the CPU ahead of any flow. Untagged services next to
+ * tagged ones stay on pon0 unless sfu_mixed is set. The agent re-applies
+ * every service on each change: this runs a second after the last one, and
+ * only touches the switch when the set changed.
  */
 static void gc1601_xpon_sfu_work(struct work_struct *work)
 {
@@ -296,7 +340,8 @@ static void gc1601_xpon_sfu_work(struct work_struct *work)
 	struct gc1601_pon *pon = container_of(xp, struct gc1601_pon, xp);
 	struct gc1601_sfu_flow flows[GPON_SERVICES];
 	unsigned int i, n, gen;
-	int ret, conflict = 0;
+	bool ambiguous;
+	int ret, conflict;
 
 	mutex_lock(&pon->lock);
 	memset(flows, 0, sizeof(flows));	/* compared whole, padding included */
@@ -315,6 +360,8 @@ static void gc1601_xpon_sfu_work(struct work_struct *work)
 		n = gc1601_xpon_sfu_collect(pon, false, flows, ARRAY_SIZE(flows));
 		if (!n)
 			n = gc1601_xpon_sfu_collect(pon, true, flows, ARRAY_SIZE(flows));
+		else if (READ_ONCE(sfu_mixed))
+			n = gc1601_xpon_sfu_add_untagged(pon, flows, n, ARRAY_SIZE(flows));
 	}
 	/* pon0 rewrites as the switch does, offloaded or not. */
 	spin_lock_bh(&xp->service_lock);
@@ -330,35 +377,32 @@ static void gc1601_xpon_sfu_work(struct work_struct *work)
 	}
 	spin_unlock_bh(&xp->service_lock);
 apply:
-	ret = gc1601_pe_sfu_normalize(flows, n);
-	if (ret < 0) {
-		conflict = ret;
-		/*
-		 * Two services wanting one switch key with different actions,
-		 * e.g. the untagged profile seeds before the OLT's VLAN rules
-		 * arrive: pon0 picks per frame. Expected on every activation;
-		 * gpon_stats shows it as sfu_error.
-		 */
-		if (READ_ONCE(xp->sfu_last_error) != ret)
-			dev_dbg(pon->dev, "SFU keys ambiguous (%d); using pon0 until they resolve\n",
-				 ret);
-		n = 0;
-	} else {
-		n = ret;
-	}
+	ret = gc1601_pe_sfu_normalize(flows, n, &ambiguous);
+	n = max(ret, 0);
+	/*
+	 * Services wanting one switch key with different actions, e.g. the
+	 * untagged profile seeds before the OLT's VLAN rules arrive: pon0 picks
+	 * per frame for these. Expected on every activation; gpon_stats shows it
+	 * as sfu_error.
+	 */
+	conflict = ret < 0 ? ret : ambiguous ? -EEXIST : 0;
+	if (conflict && READ_ONCE(xp->sfu_last_error) != conflict)
+		dev_dbg(pon->dev, "SFU keys ambiguous (%d); using pon0 for them until they resolve\n",
+			conflict);
 	if (n > ARRAY_SIZE(xp->sfu)) {
+		gc1601_xpon_sfu_sort(flows, n);
 		dev_warn_ratelimited(pon->dev,
-			"SFU needs %u entries, capacity %zu; using pon0 for all services\n",
+			"SFU needs %u entries, capacity %zu; using pon0 for the rest\n",
 			n, ARRAY_SIZE(xp->sfu));
-		for (i = 0; i < n; i++)
+		for (i = ARRAY_SIZE(xp->sfu); i < n; i++)
 			dev_info(pon->dev,
-				"SFU wanted: VLAN %u%s GEM %u T-CONT %u queue %u P-bit %s%u%s%s\n",
+				"SFU left out: VLAN %u%s GEM %u T-CONT %u queue %u P-bit %s%u%s%s\n",
 				flows[i].vlan_id, flows[i].untagged ? " (untagged)" : "",
 				flows[i].gem_port, flows[i].tcont, flows[i].queue,
 				flows[i].pcp_match ? "" : "any/", flows[i].pcp,
 				flows[i].down_only ? " down only" : "",
 				flows[i].up_only ? " up only" : "");
-		n = 0;
+		n = ARRAY_SIZE(xp->sfu);
 	}
 
 	if (!sfu_offload)
@@ -376,11 +420,8 @@ apply:
 		mod_delayed_work(system_wq, &xp->sfu_work, 0);
 		goto out;
 	}
-	if (!conflict && !READ_ONCE(xp->sfu_last_error) && n == xp->sfu_count &&
+	if (READ_ONCE(xp->sfu_last_error) == conflict && n == xp->sfu_count &&
 	    !memcmp(flows, xp->sfu, n * sizeof(*flows)))
-		goto out;
-	/* Still ambiguous with the table already empty: nothing to change. */
-	if (conflict && READ_ONCE(xp->sfu_last_error) == conflict && !xp->sfu_count)
 		goto out;
 	ret = gc1601_pe_sfu_set(flows, n);
 	GPON_DIAG(flows, pon, flows, n, ret);
@@ -645,7 +686,8 @@ static int gc1601_dbg_epon_offload_status_show(struct seq_file *s, void *unused)
 		policy = "learning";
 	learning = !strcmp(policy, "learning");
 	cached = READ_ONCE(xp->sfu_count);
-	valid = cached <= ARRAY_SIZE(xp->sfu) && !xp->sfu_last_error;
+	valid = cached <= ARRAY_SIZE(xp->sfu) &&
+		(!xp->sfu_last_error || xp->sfu_last_error == -EEXIST);
 	seq_printf(s,
 		   "policy=%s learned=%u capacity=%zu capacity_misses=%lu\n",
 		   policy, xp->epon_learned_count, ARRAY_SIZE(xp->epon_learned),

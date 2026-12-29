@@ -105,7 +105,8 @@ struct gc1601_sfu_flow {
 int gc1601_pe_sfu_set(const struct gc1601_sfu_flow *flows, unsigned int n);
 bool gc1601_pe_sfu_same_key(const struct gc1601_sfu_flow *a,
 			    const struct gc1601_sfu_flow *b, bool upstream);
-int gc1601_pe_sfu_normalize(struct gc1601_sfu_flow *flows, unsigned int n);
+int gc1601_pe_sfu_normalize(struct gc1601_sfu_flow *flows, unsigned int n,
+			    bool *conflict);
 
 /* For recovering a GPON MAC whose DBRu reports stall. */
 int gc1601_pe_free_buffers(void);
